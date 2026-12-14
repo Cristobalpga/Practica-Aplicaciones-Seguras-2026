@@ -6,28 +6,28 @@ on:
   pull_request: 
  
 permissions: 
-  contents: read 
+  contents: read            # mínimo privilegio para todo el workflow 
  
 jobs: 
   sast: 
     runs-on: ubuntu-latest 
     steps: 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4 
+      - uses: actions/checkout@v4 
         with: 
           fetch-depth: 0 
-      - uses: SonarSource/sonarqube-scan-action@v6
+      - uses: SonarSource/sonarqube-scan-action@v5 
         env: 
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }} 
           SONAR_HOST_URL: https://sonarcloud.io 
         with: 
-          args: -Dsonar.qualitygate.wait=true
-
+          args: -Dsonar.qualitygate.wait=true 
+ 
   secretos: 
     runs-on: ubuntu-latest 
     steps: 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4 
+      - uses: actions/checkout@v4 
         with: 
-          fetch-depth: 0          # todo el historial 
+          fetch-depth: 0 
       - uses: gitleaks/gitleaks-action@v2 
         env: 
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} 
@@ -35,18 +35,18 @@ jobs:
   dependencias: 
     runs-on: ubuntu-latest 
     steps: 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4 
+      - uses: actions/checkout@v4 
       - uses: actions/setup-python@v5 
         with: 
           python-version: "3.12" 
       - run: pip install pip-audit 
-      - run: pip-audit -r requirements.txt
-
+      - run: pip-audit -r requirements.txt 
+ 
   imagen: 
     needs: [sast, secretos, dependencias] 
     runs-on: ubuntu-latest 
     steps: 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4 
+      - uses: actions/checkout@v4 
       - run: docker build -t app:${{ github.sha }} . 
       - name: Escanear con Trivy 
         run: | 
@@ -54,12 +54,12 @@ jobs:
             aquasec/trivy:0.57.1 image --exit-code 1 \ 
             --severity CRITICAL,HIGH --ignore-unfixed app:${{ github.sha }} 
       - run: docker save app:${{ github.sha }} -o imagen.tar 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4
+      - uses: actions/upload-artifact@v4 
         with: 
           name: imagen 
           path: imagen.tar 
-          retention-days: 1
-
+          retention-days: 1 
+ 
   publicar: 
     needs: imagen 
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' 
@@ -69,7 +69,7 @@ jobs:
       contents: read 
       packages: write 
     steps: 
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #v4
+      - uses: actions/download-artifact@v4 
         with: 
           name: imagen 
       - name: Nombre de la imagen (en minúsculas) 
