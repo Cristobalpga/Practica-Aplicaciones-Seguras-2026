@@ -1,79 +1,173 @@
+
+# ==========================================================
+# PIPELINE DE SEGURIDAD
+# Automatización de controles de seguridad para el proyecto
+# ==========================================================
+
 name: Pipeline seguro
+
+
+# ----------------------------------------------------------
+# EVENTOS QUE INICIAN LA EJECUCIÓN
+# ----------------------------------------------------------
 on:
+  # Ejecutar cuando se realicen cambios en la rama principal.
   push:
     branches: [main]
+
+  # También ejecutar las validaciones al crear un Pull Request.
   pull_request:
+
+
+# Permisos generales mínimos para acceder al contenido.
 permissions:
   contents: read
+
+
+# ==========================================================
+# ETAPAS DEL PIPELINE
+# ==========================================================
 jobs:
+
+  # --------------------------------------------------------
+  # 1. ANÁLISIS ESTÁTICO DEL CÓDIGO (SAST)
+  # --------------------------------------------------------
   sast:
     runs-on: ubuntu-latest
     steps:
+
+      # Obtener el código fuente del repositorio.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
         with:
           fetch-depth: 0
+
+      # Analizar el código y comprobar las condiciones de calidad.
       - uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         with:
           args: -Dsonar.qualitygate.wait=true
+
+
+  # --------------------------------------------------------
+  # 2. DETECCIÓN DE SECRETOS EXPUESTOS
+  # --------------------------------------------------------
   secretos:
     runs-on: ubuntu-latest
     steps:
+
+      # Preparar el repositorio para realizar el análisis.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
-        with:
-          fetch-depth: 0
+
+      # Buscar credenciales, tokens y otros secretos en el código.
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+
+  # --------------------------------------------------------
+  # 3. REVISIÓN DE DEPENDENCIAS
+  # --------------------------------------------------------
   dependencias:
     runs-on: ubuntu-latest
     steps:
+
+      # Descargar el contenido del proyecto.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      # Configurar el entorno de Python para las comprobaciones.
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: "3.12"
+
+      # Instalar pip-audit utilizando paquetes binarios disponibles.
       - run: "pip install --only-binary :all: pip-audit==2.9.0"
+
+      # Identificar vulnerabilidades conocidas en las dependencias.
       - run: pip-audit -r requirements.txt
+
+
+  # --------------------------------------------------------
+  # 4. CONSTRUCCIÓN Y ESCANEO DE LA IMAGEN DOCKER
+  # --------------------------------------------------------
   imagen:
+    # Esta etapa depende de que las tres validaciones anteriores finalicen.
     needs: [sast, secretos, dependencias]
     runs-on: ubuntu-latest
     steps:
+
+      # Recuperar los archivos necesarios para construir la imagen.
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+
+      # Generar la imagen Docker identificada con el SHA del commit.
       - run: docker build -t app:${{ github.sha }} .
+
+      # Ejecutar Trivy para detectar vulnerabilidades en la imagen.
       - name: Escanear con Trivy
         run: |
           docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
             aquasec/trivy:0.57.1 image --exit-code 1 \
             --severity CRITICAL,HIGH --ignore-unfixed app:${{ github.sha }}
+
+      # Exportar la imagen para utilizarla en la siguiente etapa.
       - run: docker save app:${{ github.sha }} -o imagen.tar
+
+      # Guardar temporalmente el archivo generado como artefacto.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: imagen
           path: imagen.tar
           retention-days: 1
+
+
+  # --------------------------------------------------------
+  # 5. PUBLICACIÓN DE LA IMAGEN EN GITHUB CONTAINER REGISTRY
+  # --------------------------------------------------------
   publicar:
+    # Solo se permite publicar si la construcción de la imagen fue exitosa.
     needs: imagen
+
+    # Restringir la publicación a cambios enviados directamente a main.
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
     runs-on: ubuntu-latest
+
+    # Utilizar el entorno configurado para producción.
     environment: production
+
+    # Autorizar la lectura del repositorio y la publicación de paquetes.
     permissions:
       contents: read
       packages: write
+
     steps:
+
+      # Recuperar la imagen Docker generada anteriormente.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           name: imagen
+
+      # Definir el nombre de la imagen en formato compatible con GHCR.
       - name: Nombre de la imagen (en minúsculas)
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
+
+      # Cargar la imagen previamente exportada.
       - run: docker load -i imagen.tar
+
+      # Asignar la etiqueta correspondiente al repositorio de destino.
       - run: docker tag app:${{ github.sha }} "$IMAGE"
+
+      # Autenticarse en GitHub Container Registry.
       - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Publicar la imagen en el registro de contenedores.
       - run: docker push "$IMAGE"
+
+      # Generar el inventario de componentes de software (SBOM).
       - uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0
         with:
           image: ${{ env.IMAGE }}
