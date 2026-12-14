@@ -2,7 +2,7 @@ FROM python:3.12-slim
 RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements.txt .
-RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+RUN pip install --only-binary :all: -r requirements.txt
 COPY app/main.py app/muestras.py ./app/
 RUN useradd --system --uid 10001 app
 USER app
