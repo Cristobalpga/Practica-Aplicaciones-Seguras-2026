@@ -73,10 +73,7 @@ jobs:
         with: 
           name: imagen 
       - name: Nombre de la imagen (en minúsculas) 
-        id: imagen 
-        run: | 
-          echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV" 
-          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_OUTPUT" 
+        run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV" 
       - run: docker load -i imagen.tar 
       - run: docker tag app:${{ github.sha }} "$IMAGE" 
       - uses: docker/login-action@v3 
@@ -87,6 +84,6 @@ jobs:
       - run: docker push "$IMAGE" 
       - uses: anchore/sbom-action@v0 
         with: 
-          image: ${{ steps.imagen.outputs.name }} 
+          image: ${{ env.IMAGE }} 
           format: spdx-json 
           artifact-name: sbom.spdx.json
