@@ -6,7 +6,7 @@ RUN apt-get update && \
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
 COPY requirements.txt .
-RUN pip install --no-cache-dir --only-binary=:all: -r requirements.txt
+RUN pip install --require-hashes -r requirements.txt
 COPY app/main.py app/muestras.py ./app/
 RUN useradd --system --uid 10001 app
 USER app
