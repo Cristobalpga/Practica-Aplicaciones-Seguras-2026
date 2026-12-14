@@ -1,6 +1,6 @@
 import sqlite3
 #Solo para comprobar que funciona el action
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException
 
 app = FastAPI(title="Aplicaciones Seguras UTP")
 
@@ -45,8 +45,3 @@ def get_module(module_id: int):
     if row is None:
         raise HTTPException(status_code=404, detail="Módulo inexistente")
     return {"id": row[0], "nombre": row[1], "estado": "Disponible para consulta"}
-
-@app.get("/test-vulnerabilidad")
-async def test_vulnerabilidad(request: Request):
-    resultado = eval(request.query_params.get("x", "1"))
-    return {"resultado": resultado}
