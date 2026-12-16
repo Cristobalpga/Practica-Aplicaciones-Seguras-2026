@@ -1,6 +1,6 @@
-.git 
-.github 
-.env 
-__pycache__/ 
-*.pyc 
-tests/ 
+.git
+.github
+.env
+__pycache__/
+*.pyc
+tests/
